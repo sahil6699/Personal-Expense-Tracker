@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Family Finance Dashboard</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <nav class="navbar">
+    <div class="nav-wrap">
+      <div class="brand">Family Expense Tracker</div>
+      <div class="nav-links">
+        <a href="index.html">Dashboard</a>
+        <a href="expenses.html">Expenses</a>
+        <a href="income.html">Income</a>
+        <a href="creditcards.html">Credit Cards</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    <h1>Dashboard</h1>
+
+    <section class="grid cols-3" id="topSummary"></section>
+
+    <section class="card">
+      <h2>Each Member's Spend This Month</h2>
+      <div id="monthlyMemberSpend" class="grid cols-3"></div>
+    </section>
+
+    <section class="grid cols-2">
+      <div class="card">
+        <h2>Top Spending Categories</h2>
+        <ul class="list" id="topCategories"></ul>
+      </div>
+      <div class="card">
+        <h2>Upcoming Unpaid Credit Card Bills</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Member</th>
+                <th>Card</th>
+                <th>Amount</th>
+                <th>Due Date</th>
+              </tr>
+            </thead>
+            <tbody id="upcomingBillsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Income - Expenses Balance (Per Member)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Member</th>
+              <th>Total Income</th>
+              <th>Total Expenses</th>
+              <th>Balance</th>
+            </tr>
+          </thead>
+          <tbody id="memberBalancesBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+  <script>
+    function summaryCard(label, value) {
+      return `<div class="summary-box"><div class="muted">${label}</div><div class="value">${formatCurrency(value)}</div></div>`;
+    }
+
+    async function loadDashboard() {
+      try {
+        const data = await apiFetch('/api/dashboard');
+
+        document.getElementById('topSummary').innerHTML =
+          summaryCard('Total Family Income', data.totalIncome) +
+          summaryCard('Total Family Expenses', data.totalExpenses) +
+          summaryCard('Balance Remaining', data.familyBalance);
+
+        const monthly = document.getElementById('monthlyMemberSpend');
+        const monthlyMap = Object.fromEntries((data.monthlyMemberSpend || []).map(i => [i._id, i.total]));
+        monthly.innerHTML = MEMBERS.map(
+          m => `<div class="summary-box"><div class="muted">${m}</div><div class="value">${formatCurrency(monthlyMap[m] || 0)}</div></div>`
+        ).join('');
+
+        document.getElementById('topCategories').innerHTML = (data.topCategories || [])
+          .slice(0, 6)
+          .map(item => `<li>${item._id}: <strong>${formatCurrency(item.total)}</strong></li>`)
+          .join('') || '<li class="muted">No expenses yet.</li>';
+
+        document.getElementById('upcomingBillsBody').innerHTML = (data.upcomingUnpaidBills || []).map((bill) => `
+          <tr class="row-unpaid">
+            <td>${bill.member}</td>
+            <td>${bill.cardName}</td>
+            <td>${formatCurrency(bill.billAmount)}</td>
+            <td>${formatDate(bill.dueDate)}</td>
+          </tr>
+        `).join('') || '<tr><td colspan="4" class="muted">No unpaid bills.</td></tr>';
+
+        document.getElementById('memberBalancesBody').innerHTML = (data.memberBalances || []).map((item) => `
+          <tr>
+            <td>${item.member}</td>
+            <td>${formatCurrency(item.income)}</td>
+            <td>${formatCurrency(item.expenses)}</td>
+            <td><span class="pill ${item.balance < 0 ? 'danger' : ''}">${formatCurrency(item.balance)}</span></td>
+          </tr>
+        `).join('');
+      } catch (error) {
+        alert(error.message);
+      }
+    }
+
+    loadDashboard();
+  </script>
+</body>
+</html>

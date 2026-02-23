@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Credit Cards</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <nav class="navbar">
+    <div class="nav-wrap">
+      <div class="brand">Family Expense Tracker</div>
+      <div class="nav-links">
+        <a href="index.html">Dashboard</a>
+        <a href="expenses.html">Expenses</a>
+        <a href="income.html">Income</a>
+        <a href="creditcards.html">Credit Cards</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    <h1>Credit Card Tracker</h1>
+
+    <section class="card">
+      <h2>Add Credit Card Bill</h2>
+      <form id="billForm" class="grid cols-3">
+        <div>
+          <label>Member</label>
+          <select id="member" required></select>
+        </div>
+        <div>
+          <label>Card Name</label>
+          <input id="cardName" type="text" required />
+        </div>
+        <div>
+          <label>Bill Amount</label>
+          <input id="billAmount" type="number" min="0" step="0.01" required />
+        </div>
+        <div>
+          <label>Due Date</label>
+          <input id="dueDate" type="date" required />
+        </div>
+        <div>
+          <label>Paid?</label>
+          <select id="paid">
+            <option value="false">No</option>
+            <option value="true">Yes</option>
+          </select>
+        </div>
+        <div style="display:flex;align-items:flex-end;">
+          <button type="submit">Add Bill</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Outstanding Dues</h2>
+      <div id="summary" class="grid cols-3"></div>
+    </section>
+
+    <section class="card">
+      <h2>Credit Card Bills</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Member</th>
+              <th>Card</th>
+              <th>Amount</th>
+              <th>Due Date</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="billTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+  <script>
+    const billForm = document.getElementById('billForm');
+    fillSelect(document.getElementById('member'), MEMBERS);
+    document.getElementById('dueDate').value = toInputDate();
+
+    async function loadSummary() {
+      const data = await apiFetch('/api/creditcards/summary');
+      const map = Object.fromEntries((data.unpaidByMember || []).map(i => [i._id, i.total]));
+
+      document.getElementById('summary').innerHTML = MEMBERS.map((m) => `
+        <div class="summary-box">
+          <div class="muted">${m} Unpaid Dues</div>
+          <div class="value">${formatCurrency(map[m] || 0)}</div>
+        </div>
+      `).join('') + `
+      <div class="summary-box">
+        <div class="muted">Total Outstanding</div>
+        <div class="value">${formatCurrency(data.totalOutstanding || 0)}</div>
+      </div>
+      `;
+    }
+
+    async function loadBills() {
+      const items = await apiFetch('/api/creditcards');
+      document.getElementById('billTableBody').innerHTML = items.map((item) => `
+        <tr class="${item.paid ? '' : 'row-unpaid'}">
+          <td>${item.member}</td>
+          <td>${item.cardName}</td>
+          <td>${formatCurrency(item.billAmount)}</td>
+          <td>${formatDate(item.dueDate)}</td>
+          <td><span class="pill ${item.paid ? '' : 'danger'}">${item.paid ? 'Paid' : 'Unpaid'}</span></td>
+          <td>${item.paid ? '-' : `<button onclick="markPaid('${item._id}')">Mark Paid</button>`}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="6" class="muted">No bills found.</td></tr>';
+    }
+
+    async function markPaid(id) {
+      await apiFetch(`/api/creditcards/${id}/pay`, { method: 'PATCH' });
+      await Promise.all([loadBills(), loadSummary()]);
+    }
+
+    billForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        member: document.getElementById('member').value,
+        cardName: document.getElementById('cardName').value,
+        billAmount: Number(document.getElementById('billAmount').value),
+        dueDate: document.getElementById('dueDate').value,
+        paid: document.getElementById('paid').value === 'true',
+      };
+
+      await apiFetch('/api/creditcards', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+
+      billForm.reset();
+      document.getElementById('dueDate').value = toInputDate();
+      await Promise.all([loadBills(), loadSummary()]);
+    });
+
+    Promise.all([loadBills(), loadSummary()]).catch((e) => alert(e.message));
+  </script>
+</body>
+</html>

@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Expenses</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <nav class="navbar">
+    <div class="nav-wrap">
+      <div class="brand">Family Expense Tracker</div>
+      <div class="nav-links">
+        <a href="index.html">Dashboard</a>
+        <a href="expenses.html">Expenses</a>
+        <a href="income.html">Income</a>
+        <a href="creditcards.html">Credit Cards</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    <h1>Expenses</h1>
+
+    <section class="card">
+      <h2>Add Expense</h2>
+      <form id="expenseForm" class="grid cols-3">
+        <div>
+          <label>Member</label>
+          <select id="member" required></select>
+        </div>
+        <div>
+          <label>Amount</label>
+          <input id="amount" type="number" step="0.01" min="0" required />
+        </div>
+        <div>
+          <label>Category</label>
+          <select id="category" required></select>
+        </div>
+        <div>
+          <label>Description</label>
+          <input id="description" type="text" placeholder="Optional notes" />
+        </div>
+        <div>
+          <label>Date</label>
+          <input id="date" type="date" required />
+        </div>
+        <div style="display:flex;align-items:flex-end;">
+          <button type="submit">Add Expense</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Filters</h2>
+      <form id="filters" class="grid cols-3">
+        <div>
+          <label>Member</label>
+          <select id="filterMember"></select>
+        </div>
+        <div>
+          <label>Category</label>
+          <select id="filterCategory"></select>
+        </div>
+        <div>
+          <label>From Date</label>
+          <input id="startDate" type="date" />
+        </div>
+        <div>
+          <label>To Date</label>
+          <input id="endDate" type="date" />
+        </div>
+        <div style="display:flex;align-items:flex-end;">
+          <button type="submit">Apply Filters</button>
+        </div>
+        <div style="display:flex;align-items:flex-end;">
+          <button type="button" class="secondary" id="clearFilters">Clear</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="grid cols-3" id="summary"></section>
+
+    <section class="card">
+      <h2>All Expenses</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Member</th>
+              <th>Category</th>
+              <th>Description</th>
+              <th>Amount</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="expenseTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+  <script>
+    const expenseForm = document.getElementById('expenseForm');
+    const filtersForm = document.getElementById('filters');
+
+    fillSelect(document.getElementById('member'), MEMBERS);
+    fillSelect(document.getElementById('category'), EXPENSE_CATEGORIES);
+    fillSelect(document.getElementById('filterMember'), MEMBERS, true);
+    fillSelect(document.getElementById('filterCategory'), EXPENSE_CATEGORIES, true);
+    document.getElementById('date').value = toInputDate();
+
+    function buildQuery() {
+      const params = new URLSearchParams();
+      const member = document.getElementById('filterMember').value;
+      const category = document.getElementById('filterCategory').value;
+      const startDate = document.getElementById('startDate').value;
+      const endDate = document.getElementById('endDate').value;
+      if (member) params.set('member', member);
+      if (category) params.set('category', category);
+      if (startDate) params.set('startDate', startDate);
+      if (endDate) params.set('endDate', endDate);
+      return params.toString();
+    }
+
+    async function loadSummary() {
+      const data = await apiFetch('/api/expenses/summary');
+      const memberMap = Object.fromEntries((data.totalsByMember || []).map(i => [i._id, i.total]));
+      document.getElementById('summary').innerHTML = MEMBERS.map((m) => `
+        <div class="summary-box">
+          <div class="muted">${m} Total Spend</div>
+          <div class="value">${formatCurrency(memberMap[m] || 0)}</div>
+        </div>
+      `).join('') + `
+      <div class="summary-box">
+        <div class="muted">Family Grand Total</div>
+        <div class="value">${formatCurrency(data.grandTotal || 0)}</div>
+      </div>
+      `;
+    }
+
+    async function loadExpenses() {
+      const query = buildQuery();
+      const url = `/api/expenses${query ? '?' + query : ''}`;
+      const items = await apiFetch(url);
+      const body = document.getElementById('expenseTableBody');
+      body.innerHTML = items.map((item) => `
+        <tr>
+          <td>${formatDate(item.date)}</td>
+          <td>${item.member}</td>
+          <td>${item.category}</td>
+          <td>${item.description || '-'}</td>
+          <td>${formatCurrency(item.amount)}</td>
+          <td><button class="danger" onclick="deleteExpense('${item._id}')">Delete</button></td>
+        </tr>
+      `).join('') || '<tr><td colspan="6" class="muted">No expenses found.</td></tr>';
+    }
+
+    async function deleteExpense(id) {
+      if (!confirm('Delete this expense?')) return;
+      await apiFetch(`/api/expenses/${id}`, { method: 'DELETE' });
+      await Promise.all([loadExpenses(), loadSummary()]);
+    }
+
+    expenseForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        member: document.getElementById('member').value,
+        amount: Number(document.getElementById('amount').value),
+        category: document.getElementById('category').value,
+        description: document.getElementById('description').value,
+        date: document.getElementById('date').value,
+      };
+      await apiFetch('/api/expenses', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      expenseForm.reset();
+      document.getElementById('date').value = toInputDate();
+      await Promise.all([loadExpenses(), loadSummary()]);
+    });
+
+    filtersForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await loadExpenses();
+    });
+
+    document.getElementById('clearFilters').addEventListener('click', async () => {
+      filtersForm.reset();
+      await loadExpenses();
+    });
+
+    Promise.all([loadExpenses(), loadSummary()]).catch((e) => alert(e.message));
+  </script>
+</body>
+</html>

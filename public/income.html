@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Income</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <nav class="navbar">
+    <div class="nav-wrap">
+      <div class="brand">Family Expense Tracker</div>
+      <div class="nav-links">
+        <a href="index.html">Dashboard</a>
+        <a href="expenses.html">Expenses</a>
+        <a href="income.html">Income</a>
+        <a href="creditcards.html">Credit Cards</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    <h1>Income</h1>
+
+    <section class="card">
+      <h2>Add Income</h2>
+      <form id="incomeForm" class="grid cols-3">
+        <div>
+          <label>Member</label>
+          <select id="member" required></select>
+        </div>
+        <div>
+          <label>Amount</label>
+          <input id="amount" type="number" min="0" step="0.01" required />
+        </div>
+        <div>
+          <label>Source</label>
+          <select id="source" required></select>
+        </div>
+        <div>
+          <label>Date</label>
+          <input id="date" type="date" required />
+        </div>
+        <div style="display:flex;align-items:flex-end;">
+          <button type="submit">Add Income</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Income Summary</h2>
+      <div id="incomeSummary" class="grid cols-3"></div>
+    </section>
+
+    <section class="card">
+      <h2>Income Records</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Member</th>
+              <th>Source</th>
+              <th>Amount</th>
+            </tr>
+          </thead>
+          <tbody id="incomeTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+  <script>
+    const incomeForm = document.getElementById('incomeForm');
+
+    fillSelect(document.getElementById('member'), MEMBERS);
+    fillSelect(document.getElementById('source'), INCOME_SOURCES);
+    document.getElementById('date').value = toInputDate();
+
+    async function loadIncomeSummary() {
+      const data = await apiFetch('/api/income/summary');
+      const map = Object.fromEntries((data.totalsByMember || []).map(i => [i._id, i.total]));
+      document.getElementById('incomeSummary').innerHTML = MEMBERS.map((m) => `
+        <div class="summary-box">
+          <div class="muted">${m} Income</div>
+          <div class="value">${formatCurrency(map[m] || 0)}</div>
+        </div>
+      `).join('') + `
+      <div class="summary-box">
+        <div class="muted">Total Family Income</div>
+        <div class="value">${formatCurrency(data.totalFamilyIncome || 0)}</div>
+      </div>
+      `;
+    }
+
+    async function loadIncomeRows() {
+      const items = await apiFetch('/api/income');
+      document.getElementById('incomeTableBody').innerHTML = items.map((item) => `
+        <tr>
+          <td>${formatDate(item.date)}</td>
+          <td>${item.member}</td>
+          <td>${item.source}</td>
+          <td>${formatCurrency(item.amount)}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="4" class="muted">No income records found.</td></tr>';
+    }
+
+    incomeForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        member: document.getElementById('member').value,
+        amount: Number(document.getElementById('amount').value),
+        source: document.getElementById('source').value,
+        date: document.getElementById('date').value,
+      };
+      await apiFetch('/api/income', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      incomeForm.reset();
+      document.getElementById('date').value = toInputDate();
+      await Promise.all([loadIncomeRows(), loadIncomeSummary()]);
+    });
+
+    Promise.all([loadIncomeRows(), loadIncomeSummary()]).catch((e) => alert(e.message));
+  </script>
+</body>
+</html>
